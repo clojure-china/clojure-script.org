@@ -261,13 +261,7 @@
           :code $ quote $ defn main! ()
             println "|Running mode:" $ if config/dev? |dev |release
             if config/dev? $ load-console-formatter!
-            let
-                language clojure-lang
-              if (fn? language)
-                register-language! |clojure $ fn (api)
-                  hint-fn $ Fn app.util/HighlightHost (-> app.util/LanguageDefinition) (:features :js-ffi)
-                  js-cast (language api) 'app.util/LanguageDefinition
-                raise "|Expected Highlight.js LanguageFn"
+            register-clojure!
             match
               browser/storage-get $ :storage-key config/site
               (:some raw)
@@ -298,6 +292,18 @@
           :code $ quote $ defn on-control! (control) (dispatch-resolved! control)
           :examples $ []
           :schema $ quote $ Fn reel.typed/Control (-> Unit) (:features :js-ffi :state)
+        'register-clojure! $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn register-clojure! ()
+            let
+                language clojure-lang
+              if (fn? language)
+                register-language! |clojure $ fn (api)
+                  hint-fn $ Fn app.util/HighlightHost (-> app.util/LanguageDefinition) (:features :js-ffi)
+                  js-cast (language api) (quote app.util/LanguageDefinition)
+                raise "|Expected Highlight.js LanguageFn"
+            , &unit
+          :examples $ []
+          :schema $ quote $ Fn (-> Unit) (:features :js-ffi) (:open :decode)
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
             if (js-nullish? build-errors)
@@ -460,6 +466,11 @@
           :examples $ []
           :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
           :schema $ quote Trait
+        'checked-highlighter-html $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn checked-highlighter-html (html)
+            if (string? html) html $ raise "|Markdown highlighter expected HTML String"
+          :examples $ []
+          :schema $ quote $ Fn Input (-> String) (:generics Input) (:open :decode)
         'highlighter $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn highlighter (code lang)
             let
@@ -471,7 +482,7 @@
                         , 'app.util/HighlightResult
                     .-value result
                   escape-html code
-              if (string? html) html $ raise "|Markdown highlighter expected HTML String"
+              checked-highlighter-html html
           :examples $ []
           :schema $ quote $ Fn String String (-> String) (:features :js-ffi)
         'inline $ %{} 'CodeEntry (:doc |)
