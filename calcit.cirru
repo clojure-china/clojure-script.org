@@ -260,7 +260,7 @@
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! ()
             println "|Running mode:" $ if config/dev? |dev |release
-            if config/dev? $ load-console-formatter!
+            if config/dev? $ calcit.js/load-console-formatter!
             register-clojure!
             match
               browser/storage-get $ :storage-key config/site
@@ -478,7 +478,7 @@
                   let
                       host $ js-cast hljs 'app.util/HighlightHost
                       result $ js-cast
-                        host .highlight code $ to-js-data $ {} (:language lang)
+                        host .highlight code $ calcit.js/to-js-data $ {} (:language lang)
                         , 'app.util/HighlightResult
                     .-value result
                   escape-html code
