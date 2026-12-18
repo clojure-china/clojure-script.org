@@ -20,7 +20,7 @@
                   {} (:background-color |white) (:font-size |16px)
                 div
                   {} $ :style $ {} (:background-image "|linear-gradient(to right, #0f2242, #2452a1)")
-                  comp-header
+                  comp-header $ :case-idx store
                   div
                     {} $ :style $ {} (:color |white) (:font-weight |300) (:font-family ui/font-fancy) (:font-size |20px) (:margin |auto) (:text-align |center) (:max-width |800px) (:padding "|0 16px")
                     comp-md-block (inline |clojure-is.md)
@@ -56,7 +56,7 @@
           :examples $ []
           :schema $ quote $ Fn (-> respo.schema/Component)
         'comp-header $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defcomp comp-header ()
+          :code $ quote $ defcomp comp-header (case-idx)
             div
               {} $ :style $ {} (:padding |16px)
               div
@@ -66,10 +66,10 @@
                   {}
                     :style $ .merge ui/row-center $ {} (:cursor |pointer)
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn app.schema/Action $ -> Unit
                         -> Unit
-                      d! $ app.schema/Action :pick-case $ decode-map-as (rand-int 10) Number
+                      d! $ app.schema/Action :pick-case $ &number:rem (+ case-idx 1) 10
                   div $ {} $ :style
                     {}
                       :background-image $ str "|url(https://cdn.tiye.me/logo/cljs.png)"
@@ -85,7 +85,7 @@
                       :text-decoration |none
                 div $ {}
           :examples $ []
-          :schema $ quote $ Fn (-> respo.schema/Component)
+          :schema $ quote $ Fn Number (-> respo.schema/Component)
         'comp-resources $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-resources ()
             div
@@ -163,7 +163,6 @@
             app.config :refer $ dev?
             app.util :refer $ highlighter inline
             app.comp.showcase :refer $ comp-showcase
-            |@calcit/std :refer $ rand-int
             app.schema :refer $ ToolInfo
     'app.comp.showcase $ %{} 'FileEntry
       :defs $ {}
@@ -247,16 +246,16 @@
         'dispatch! $ %{} 'CodeEntry (:doc "|Dispatches a typed application action.")
           :code $ quote $ defn dispatch! (op) (dispatch-resolved! op)
           :examples $ []
-          :schema $ quote $ Fn schema/Action (-> Unit) (:features :js-ffi :state)
+          :schema $ quote $ Fn schema/Action (-> Unit) (:features :io :js-ffi :state)
         'dispatch-resolved! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn dispatch-resolved! (op)
             reset! *reel $ match op
               (reel.typed/Control control) (typed-reel/apply-control updater @*reel control)
               (app.schema/Action action)
                 typed-reel/record-op updater @*reel action (generate-id!) (host/now-ms)
-            , &unit
+            render-app!
           :examples $ []
-          :schema $ quote $ Fn schema/ResolvedAction (-> Unit) (:features :js-ffi :state)
+          :schema $ quote $ Fn schema/ResolvedAction (-> Unit) (:features :io :js-ffi :state)
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! ()
             println "|Running mode:" $ if config/dev? |dev |release
@@ -268,14 +267,12 @@
                 dispatch! $ restore-action raw
               (:none) &unit
             render-app!
-            add-watch! *reel :changes $ fn (r p)
-              hint-fn $ Fn (reel.typed/State schema/Action schema/Store) (reel.typed/State schema/Action schema/Store) (-> Unit)
-              render-app!
             listen-devtools! |a on-control!
             browser/add-event-listener! |beforeunload $ fn (event)
-              hint-fn $ Fn browser/EventHost $ -> Unit
+              fn-type $ Fn browser/EventHost $ -> Unit
               save-store!
-            dispatch! $ schema/Action :pick-case $ decode-map-as (rand-int 10) Number
+            dispatch! $ schema/Action :pick-case $ floor
+              * 10 $ browser/random
             println "|App started."
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -291,14 +288,14 @@
         'on-control! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-control! (control) (dispatch-resolved! control)
           :examples $ []
-          :schema $ quote $ Fn reel.typed/Control (-> Unit) (:features :js-ffi :state)
+          :schema $ quote $ Fn reel.typed/Control (-> Unit) (:features :io :js-ffi :state)
         'register-clojure! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn register-clojure! ()
             let
                 language clojure-lang
               if (fn? language)
                 register-language! |clojure $ fn (api)
-                  hint-fn $ Fn app.util/HighlightHost (-> app.util/LanguageDefinition) (:features :js-ffi)
+                  fn-type $ Fn app.util/HighlightHost (-> app.util/LanguageDefinition) (:features :js-ffi)
                   js-cast (language api) (quote app.util/LanguageDefinition)
                 raise "|Expected Highlight.js LanguageFn"
             , &unit
@@ -307,13 +304,13 @@
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
             if (js-nullish? build-errors)
-              do (remove-watch! *reel :changes) (clear-cache!)
-                add-watch! *reel :changes $ fn (reel prev)
-                  hint-fn $ Fn (reel.typed/State schema/Action schema/Store) (reel.typed/State schema/Action schema/Store) (-> Unit)
-                  render-app!
+              do (clear-cache!)
                 reset! *reel $ typed-reel/refresh updater @*reel schema/store
-                hud! |ok~ |Ok
-              hud! |error build-errors
+                render-app!
+                (js-cast hud! (Fn String String (-> Unit)))
+                  , |ok~ |Ok
+              (js-cast hud! (Fn String (JsNullish JsObject) (-> Unit)))
+                , |error build-errors
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -347,7 +344,6 @@
             |highlight.js/lib/languages/clojure :default clojure-lang
             |./calcit.build-errors :default build-errors
             |bottom-tip :default hud!
-            |@calcit/std :refer $ rand-int
             reel.typed :as typed-reel
             js-ffi.shared :as host
             app.util :refer $ register-language!
@@ -398,7 +394,11 @@
       :defs $ {}
         'restore-action $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn restore-action (raw)
-            Action :hydrate-storage $ decode-map-as (parse-cirru-edn raw) 'app.schema/Store
+            match
+              try-parse-cirru-edn-as raw $ Map Tag app.schema/StateValue
+              (:ok m)
+                Action :hydrate-storage $ decode-map-as m 'app.schema/Store
+              (:err msg) (raise msg)
           :examples $ []
           :schema $ quote $ Fn String (-> Action)
           :tests $ [] $ %{} 'TestEntry (:name |restores-legacy-store-map)
@@ -480,18 +480,20 @@
                       result $ js-cast
                         host .highlight code $ calcit.js/to-js-data $ {} (:language lang)
                         , 'app.util/HighlightResult
-                    .-value result
-                  escape-html code
+                    expect-string |highlight-value $ .-value result
+                  (js-cast escape-html (Fn String (-> String)))
+                    , code
               checked-highlighter-html html
           :examples $ []
           :schema $ quote $ Fn String String (-> String) (:features :js-ffi)
         'inline $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defmacro inline (path)
-            read-file $ str |content/ path
+            let
+                full-path $ str |content/ path
+              quasiquote $ include-text ~full-path
           :examples $ []
           :schema $ quote $ Macro Syntax
             -> $ Expr String
-            :capabilities :fs-read
         'register-language! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn register-language! (name language)
             let
@@ -510,3 +512,4 @@
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.util
           :require (|escape-html :default escape-html) (|highlight.js :default hljs)
+            js-ffi.contract :refer $ expect-string
